@@ -136,4 +136,17 @@ describe('authenticated shared-R2 avatar reads', () => {
     }), env: nativeEnv });
     expect(result.status).toBe(200);
   });
+
+  it('serves Manzur Native avatar reads directly from Manzur hosts', async () => {
+    for (const origin of ['https://manzurbros.pages.dev', 'https://manzurbros.cl', 'https://www.manzurbros.cl']) {
+      const { env, bind, get } = fixtures();
+      const result = await onRequestGet({
+        request: request(origin, { 'X-Client-Platform': 'native' }),
+        env,
+      });
+      expect(result.status).toBe(200);
+      expect(bind).toHaveBeenCalledWith('student-1', 'manzur');
+      expect(get).toHaveBeenCalledWith(KEY);
+    }
+  });
 });

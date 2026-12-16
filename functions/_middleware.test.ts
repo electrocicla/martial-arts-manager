@@ -166,4 +166,38 @@ describe('global security middleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  it('allows Manzur native transport on Manzur hosts only with X-Organization-ID manzur', async () => {
+    const next = vi.fn(async () => Response.json({ ok: true }));
+    const manzurEnv: Env = {
+      ...env,
+      SITE_ORGANIZATION_ID: 'manzur',
+      JWT_SECRET: 'test-only-jwt-material',
+      TURNSTILE_SECRET: 'test-only-turnstile-material',
+    };
+
+    for (const headers of [
+      { 'X-Client-Platform': 'native', 'X-Organization-ID': 'hamarr' },
+      { 'X-Client-Platform': 'native' },
+    ] as HeadersInit[]) {
+      const denied = await onRequest({
+        request: new Request('https://manzurbros.cl/api/students', { headers }),
+        env: manzurEnv,
+        next,
+      });
+      expect(denied.status).toBe(403);
+      await expect(denied.json()).resolves.toMatchObject({ code: 'BROWSER_TENANT_MISMATCH' });
+    }
+    expect(next).not.toHaveBeenCalled();
+
+    const allowed = await onRequest({
+      request: new Request('https://manzurbros.pages.dev/api/students', {
+        headers: { 'X-Client-Platform': 'native', 'X-Organization-ID': 'manzur' },
+      }),
+      env: manzurEnv,
+      next,
+    });
+    expect(allowed.status).toBe(200);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
 });

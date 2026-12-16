@@ -172,13 +172,31 @@ describe('Cloudflare Pages host-bound browser tenants', () => {
     }
   });
 
-  it('pins the canonical Manzur Pages hostname and rejects Native header spoofing', () => {
-    for (const host of ['manzurbros.pages.dev', 'manzurbros.cl', 'preview.manzurbros.pages.dev']) {
-      for (const org of ['hamarr', 'manzur']) {
-        expect(evaluateTenantBinding(request(host, {
-          'X-Client-Platform': 'native', 'X-Organization-ID': org,
-        }), 'manzur')).toMatchObject({ allowed: false, code: 'NATIVE_TRANSPORT_NOT_ALLOWED' });
+  it('allows Manzur native transport only with explicit matching X-Organization-ID and rejects mismatches', () => {
+    for (const host of ['manzurbros.pages.dev', 'manzurbros.cl', 'www.manzurbros.cl', 'preview.manzurbros.pages.dev']) {
+      expect(evaluateTenantBinding(request(host, {
+        'X-Client-Platform': 'native', 'X-Organization-ID': 'manzur',
+      }), 'manzur')).toMatchObject({
+        allowed: true, siteOrganizationId: 'manzur', transport: 'native-candidate',
+      });
+
+      for (const badHeaders of [
+        { 'X-Client-Platform': 'native', 'X-Organization-ID': 'hamarr' },
+        { 'X-Client-Platform': 'native', 'X-Organization-ID': '' },
+        { 'X-Client-Platform': 'native' },
+      ] as HeadersInit[]) {
+        expect(evaluateTenantBinding(request(host, badHeaders), 'manzur')).toMatchObject({
+          allowed: false, status: 403, code: 'BROWSER_TENANT_MISMATCH',
+        });
       }
+
+      // Spoofed browser metadata on Manzur host must still be rejected as cross-origin/cross-site.
+      expect(evaluateTenantBinding(request(host, {
+        'X-Client-Platform': 'native', 'X-Organization-ID': 'manzur', Origin: 'https://evil.example',
+      }), 'manzur')).toMatchObject({ allowed: false, code: 'BROWSER_ORIGIN_MISMATCH' });
+      expect(evaluateTenantBinding(request(host, {
+        'X-Client-Platform': 'native', 'X-Organization-ID': 'manzur', 'Sec-Fetch-Site': 'cross-site',
+      }), 'manzur')).toMatchObject({ allowed: false, code: 'BROWSER_FETCH_SITE_DENIED' });
     }
     expect(evaluateTenantBinding(request('manzurbros.pages.dev'), 'hamarr'))
       .toMatchObject({ allowed: false, code: 'SITE_HOST_ORGANIZATION_MISMATCH' });

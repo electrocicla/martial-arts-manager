@@ -118,4 +118,73 @@ describe('temporary Native image capability, server and legacy Image URI contrac
       Response.json({ accessToken: token, avatar_url: PROXY }));
     expect((await unrelated.json() as { avatar_url: string }).avatar_url).toBe(PROXY);
   });
+
+  it('issues and verifies Manzur-scoped native avatar grants on Manzur hosts when pinned to manzur', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const manzurToken = (await createTokens('user-m', 'fixture@example.test', 'student', SECRET, 'manzur')).accessToken;
+
+    for (const host of ['manzurbros.pages.dev', 'manzurbros.cl', 'www.manzurbros.cl']) {
+      const origin = 'https://' + host;
+      const { env: baseEnv, bind, get } = envFixture();
+      const manzurEnv = { ...baseEnv, SITE_ORGANIZATION_ID: 'manzur' } as Env;
+      const req = new Request(origin + '/api/students', {
+        headers: {
+          Authorization: 'Bearer ' + manzurToken,
+          'X-Client-Platform': 'native',
+          'X-Organization-ID': 'manzur',
+        },
+      });
+
+      const decorated = await attachNativeAvatarGrants(req, manzurEnv, Response.json({ items: [{ avatar_url: PROXY }] }), now);
+      const data = await decorated.json() as { items: { avatar_url: string }[] };
+      const src = data.items[0].avatar_url;
+      expect(src).toContain('&imageGrant=');
+      expect(decorated.headers.get('Cache-Control')).toBe('private, no-store');
+
+      const grant = await readNativeAvatarGrant(new Request(origin + src), manzurEnv, KEY, now);
+      expect(grant).toMatchObject({ v: 1, sub: 'user-m', organization: 'manzur', key: KEY, host });
+
+      const response = await onRequestGet({ request: new Request(origin + src), env: manzurEnv });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(bind).toHaveBeenCalledWith('student-m', 'manzur');
+      expect(get).toHaveBeenCalledWith(KEY);
+
+      // Cross-host replay between Manzur hosts or to hamarr.cl must fail.
+      const otherOrigin = host === 'manzurbros.cl' ? 'https://manzurbros.pages.dev' : 'https://manzurbros.cl';
+      expect(await readNativeAvatarGrant(new Request(otherOrigin + src), manzurEnv, KEY, now)).toBeNull();
+      expect(await readNativeAvatarGrant(new Request('https://hamarr.cl' + src), baseEnv, KEY, now)).toBeNull();
+    }
+  });
+
+  it('rejects Manzur host avatar grants when unpinned or for hamarr organization tokens', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const manzurToken = (await createTokens('user-m', 'fixture@example.test', 'student', SECRET, 'manzur')).accessToken;
+    const hamarrToken = (await createTokens('user-h', 'hamarr@example.test', 'student', SECRET, 'hamarr')).accessToken;
+    const { env: baseEnv } = envFixture();
+    const manzurEnv = { ...baseEnv, SITE_ORGANIZATION_ID: 'manzur' } as Env;
+    const unpinnedEnv = { ...baseEnv, SITE_ORGANIZATION_ID: undefined } as Env;
+
+    // Unpinned Manzur host must not issue grants
+    const unpinnedReq = new Request('https://manzurbros.cl/api/students', {
+      headers: {
+        Authorization: 'Bearer ' + manzurToken,
+        'X-Client-Platform': 'native',
+        'X-Organization-ID': 'manzur',
+      },
+    });
+    const unpinnedRes = await attachNativeAvatarGrants(unpinnedReq, unpinnedEnv, Response.json({ avatar_url: PROXY }), now);
+    expect((await unpinnedRes.json() as { avatar_url: string }).avatar_url).toBe(PROXY);
+
+    // Hamarr token on Manzur host must never receive a grant
+    const crossTenantReq = new Request('https://manzurbros.pages.dev/api/students', {
+      headers: {
+        Authorization: 'Bearer ' + hamarrToken,
+        'X-Client-Platform': 'native',
+        'X-Organization-ID': 'hamarr',
+      },
+    });
+    const crossTenantRes = await attachNativeAvatarGrants(crossTenantReq, manzurEnv, Response.json({ avatar_url: PROXY }), now);
+    expect((await crossTenantRes.json() as { avatar_url: string }).avatar_url).toBe(PROXY);
+  });
 });

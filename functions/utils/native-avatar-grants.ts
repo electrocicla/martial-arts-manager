@@ -5,7 +5,9 @@ import { isNativeAuthRequest } from '../middleware/auth';
 import { getRequestedOrganizationId } from './organizations';
 import { normalizeAvatarUrl } from './avatar';
 
-const LEGACY_HOSTS = new Set(['hamarr.cl', 'www.hamarr.cl']);
+const HAMARR_HOSTS = new Set(['hamarr.cl', 'www.hamarr.cl']);
+const MANZUR_HOSTS = new Set(['manzurbros.pages.dev', 'manzurbros.cl', 'www.manzurbros.cl']);
+const ALLOWED_PROXY_HOSTS = new Set([...HAMARR_HOSTS, ...MANZUR_HOSTS]);
 const MAX_SECONDS = 600;
 const GRANT_PARAM = 'imageGrant';
 
@@ -22,6 +24,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isSupportedNativeHost(hostname: string, env: Env): boolean {
+  if (HAMARR_HOSTS.has(hostname)) {
+    return env.SITE_ORGANIZATION_ID !== 'manzur';
+  }
+  if (MANZUR_HOSTS.has(hostname)) {
+    return env.SITE_ORGANIZATION_ID === 'manzur';
+  }
+  return false;
+}
+
+function isOrganizationAllowedOnHost(
+  hostname: string,
+  organization: 'hamarr' | 'manzur',
+  env: Env,
+): boolean {
+  if (!isSupportedNativeHost(hostname, env)) return false;
+  if (MANZUR_HOSTS.has(hostname)) {
+    return organization === 'manzur';
+  }
+  return true;
+}
+
 function safeKey(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 1024 &&
     /^avatars\/[a-zA-Z0-9_-]+\//.test(value) && !value.includes('..') && !value.includes('\\');
@@ -32,7 +56,7 @@ function proxyKey(value: string): string | null {
   if (!normalized) return null;
   try {
     const url = new URL(normalized, 'https://hamarr.cl');
-    if (!LEGACY_HOSTS.has(url.hostname) || url.pathname !== '/api/avatars') return null;
+    if (!ALLOWED_PROXY_HOSTS.has(url.hostname.toLowerCase()) || url.pathname !== '/api/avatars') return null;
     const candidate = url.searchParams.get('key');
     return safeKey(candidate) ? candidate : null;
   } catch {
@@ -63,15 +87,16 @@ async function signGrant(grant: NativeAvatarGrant, key: CryptoKey): Promise<stri
 }
 
 /** An image grant is not a login/access/refresh token. It is a read-only
- * capability for one key on the existing Native API host. Actual membership,
+ * capability for one key on the authorized Native API host. Actual membership,
  * role, branch and current D1/R2 ownership are still checked on every read. */
 export async function readNativeAvatarGrant(
   request: Request, env: Env, objectKey: string, now = Math.floor(Date.now() / 1000),
 ): Promise<NativeAvatarGrant | null> {
   try {
     const url = new URL(request.url);
+    const host = url.hostname.toLowerCase();
     if (request.method !== 'GET' || url.pathname !== '/api/avatars' ||
-        !LEGACY_HOSTS.has(url.hostname) || env.SITE_ORGANIZATION_ID === 'manzur' ||
+        !isSupportedNativeHost(host, env) ||
         !env.JWT_SECRET?.trim() || !safeKey(objectKey)) return null;
     const raw = url.searchParams.get(GRANT_PARAM);
     if (!raw || raw.length > 4096 || url.searchParams.getAll(GRANT_PARAM).length !== 1) return null;
@@ -83,13 +108,14 @@ export async function readNativeAvatarGrant(
     const claims: unknown = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
     if (!isRecord(claims) || claims.v !== 1 || typeof claims.sub !== 'string' || !claims.sub ||
         (claims.organization !== 'hamarr' && claims.organization !== 'manzur') ||
-        claims.key !== objectKey || claims.host !== url.hostname ||
+        !isOrganizationAllowedOnHost(host, claims.organization, env) ||
+        claims.key !== objectKey || claims.host !== host ||
         typeof claims.exp !== 'number' || !Number.isSafeInteger(claims.exp) ||
         claims.exp <= now || claims.exp > now + MAX_SECONDS) return null;
     const requested = request.headers.get('X-Organization-ID');
     if (requested !== null && requested !== claims.organization) return null;
     return { v: 1, sub: claims.sub, organization: claims.organization, key: objectKey,
-      host: url.hostname, exp: claims.exp };
+      host, exp: claims.exp };
   } catch {
     return null;
   }
@@ -118,8 +144,9 @@ export async function attachNativeAvatarGrants(
   now = Math.floor(Date.now() / 1000),
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (!response.ok || !url.pathname.startsWith('/api/') || !LEGACY_HOSTS.has(url.hostname) ||
-      env.SITE_ORGANIZATION_ID === 'manzur' || !isNativeAuthRequest(request) ||
+  const host = url.hostname.toLowerCase();
+  if (!response.ok || !url.pathname.startsWith('/api/') || !isSupportedNativeHost(host, env) ||
+      !isNativeAuthRequest(request) ||
       !env.JWT_SECRET?.trim() || !response.headers.get('Content-Type')?.includes('application/json')) return response;
   // Only the server-produced login/refresh responses are trusted to supply an
   // access token in JSON; all other handlers require an existing Bearer.
@@ -136,6 +163,7 @@ export async function attachNativeAvatarGrants(
   const claims = await verifyJWT(token, env.JWT_SECRET);
   if (claims?.token_use !== 'access' ||
       (claims.organization_id !== 'hamarr' && claims.organization_id !== 'manzur') ||
+      !isOrganizationAllowedOnHost(host, claims.organization_id, env) ||
       claims.organization_id !== getRequestedOrganizationId(request)) return response;
   const organization = claims.organization_id;
   const exp = Math.min(claims.exp, now + MAX_SECONDS);
@@ -145,7 +173,7 @@ export async function attachNativeAvatarGrants(
   const grantFor = (key: string): Promise<string> => {
     const cached = signed.get(key);
     if (cached) return cached;
-    const pending = signGrant({ v: 1, sub: claims.sub, organization, key, host: url.hostname, exp }, signingKey)
+    const pending = signGrant({ v: 1, sub: claims.sub, organization, key, host, exp }, signingKey)
       .then((grant) => '/api/avatars?key=' + encodeURIComponent(key) + '&' + GRANT_PARAM + '=' + encodeURIComponent(grant));
     signed.set(key, pending);
     return pending;

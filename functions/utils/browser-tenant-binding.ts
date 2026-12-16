@@ -75,13 +75,16 @@ export function evaluateTenantBinding(
   }
 
   const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
-  // The installed Native clients still use hamarr.cl. The dedicated Manzur
-  // web deployment never admits the unauthenticated Native transport hint.
-  if (isApi && configured === 'manzur' && request.headers.get('X-Client-Platform') === 'native') {
-    return deny('NATIVE_TRANSPORT_NOT_ALLOWED', 'Native transport is not supported on this site');
-  }
-  // Preserve existing Native transport compatibility on the legacy API host.
+  // Preserve existing Native transport compatibility on HAMARR, and admit
+  // Manzur's standalone Native app on Manzur hosts only when X-Organization-ID
+  // explicitly matches 'manzur' (preventing cross-tenant access).
   if (isNativeTransportCandidate(request)) {
+    if (isApi && configured === 'manzur') {
+      const organization = request.headers.get('X-Organization-ID')?.trim();
+      if (organization !== configured) {
+        return deny('BROWSER_TENANT_MISMATCH', 'Native organization does not match this site', 403);
+      }
+    }
     return { allowed: true, siteOrganizationId: configured, transport: 'native-candidate' };
   }
 
