@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { verifyBrandBuild } from './verify-build.mjs';
 import { pinnedEnvironment } from './build-web.mjs';
-import { assertManzurSharedBindings, assertRequiredSecrets, readManzurProject, deployBrand } from './deploy-web.mjs';
+import { assertManzurDedicatedBindings, assertRequiredSecrets, readManzurProject, deployBrand } from './deploy-web.mjs';
 
 const site = JSON.parse(await readFile('src/branding/site.json', 'utf8'));
 
@@ -114,15 +114,16 @@ test('production verification detects absent or mixed academy Turnstile widgets'
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-const productionConfig = '[[d1_databases]]\ndatabase_id = "bbbbbbbb-1111-2222-3333-444444444444"\n[[env.production.r2_buckets]]\nbucket_name = "martial-arts-manager-bucket"';
+const productionConfig = '[[d1_databases]]\ndatabase_id = "4ad2408a-54e1-45e3-a352-42be3e284299"\n[[env.production.r2_buckets]]\nbucket_name = "martial-arts-manager-bucket"';
 const manzurConfig = `name = "manzurbros"
 pages_build_output_dir = "./dist/manzur"
 [[d1_databases]]
 binding = "DB"
-database_id = "bbbbbbbb-1111-2222-3333-444444444444"
+database_name = "manzurbros-db"
+database_id = "4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1"
 [[r2_buckets]]
 binding = "AVATARS"
-bucket_name = "martial-arts-manager-bucket"
+bucket_name = "manzurbros-avatars"
 [vars]
 SITE_ORGANIZATION_ID = "manzur"
 `;
@@ -132,8 +133,8 @@ const project = {
   domains: ['manzurbros.pages.dev'],
   deployment_configs: {
     production: {
-      d1_databases: { DB: { id: 'bbbbbbbb-1111-2222-3333-444444444444' } },
-      r2_buckets: { AVATARS: { name: 'martial-arts-manager-bucket' } },
+      d1_databases: { DB: { id: '4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1' } },
+      r2_buckets: { AVATARS: { name: 'manzurbros-avatars' } },
       env_vars: { SITE_ORGANIZATION_ID: { type: 'plain_text', value: 'manzur' } },
     },
   },
@@ -144,34 +145,51 @@ test('both deployment commands fail closed without explicit owner activation', a
   await assert.rejects(() => deployBrand('hamarr', {}), /explicit approval/);
 });
 
-test('Manzur deployment uses same D1/R2, separate Pages project and pinned tenant', () => {
-  assert.deepEqual(assertManzurSharedBindings(project, productionConfig, manzurConfig), {
+test('Manzur deployment uses dedicated D1/R2, separate Pages project and pinned tenant', () => {
+  assert.deepEqual(assertManzurDedicatedBindings(project, productionConfig, manzurConfig), {
     projectName: 'manzurbros',
     domain: 'manzurbros.pages.dev',
-    databaseId: 'bbbbbbbb-1111-2222-3333-444444444444',
-    bucketName: 'martial-arts-manager-bucket',
+    databaseId: '4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1',
+    bucketName: 'manzurbros-avatars',
   });
 });
 
-test('Manzur shared binding preflight denies duplicated resources and cross-project settings', () => {
-  assert.throws(() => assertManzurSharedBindings(project, productionConfig,
-    manzurConfig.replace('bbbbbbbb-1111-2222-3333-444444444444',
-      'aaaaaaaa-1111-2222-3333-444444444444')), /existing shared Hamarr D1/);
-  assert.throws(() => assertManzurSharedBindings(project, productionConfig,
-    manzurConfig.replace('martial-arts-manager-bucket', 'manzur-separate-bucket')), /existing shared Hamarr R2/);
-  assert.throws(() => assertManzurSharedBindings({ ...project, name: 'martial-arts-manager' },
+test('Manzur dedicated binding preflight rejects Hamarr D1/R2 and cross-project settings', () => {
+  assert.throws(() => assertManzurDedicatedBindings(project, productionConfig,
+    manzurConfig.replace('4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1',
+      '4ad2408a-54e1-45e3-a352-42be3e284299')), /cannot point to Hamarr D1/);
+  assert.throws(() => assertManzurDedicatedBindings(project, productionConfig,
+    manzurConfig.replace('4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1',
+      'aaaaaaaa-1111-2222-3333-444444444444')), /dedicated manzurbros-db D1/);
+  assert.throws(() => assertManzurDedicatedBindings(project, productionConfig,
+    manzurConfig.replace('manzurbros-avatars', 'martial-arts-manager-bucket')), /cannot point to Hamarr R2/);
+  assert.throws(() => assertManzurDedicatedBindings(project, productionConfig,
+    manzurConfig.replace('manzurbros-avatars', 'manzur-other-bucket')), /dedicated manzurbros-avatars R2/);
+  assert.throws(() => assertManzurDedicatedBindings({ ...project, name: 'martial-arts-manager' },
     productionConfig, manzurConfig), /unexpected Pages project/);
-  assert.throws(() => assertManzurSharedBindings({ ...project, domains: ['hamarr.cl'] },
+  assert.throws(() => assertManzurDedicatedBindings({ ...project, domains: ['hamarr.cl'] },
     productionConfig, manzurConfig), /hostname/);
-  assert.throws(() => assertManzurSharedBindings(project, productionConfig,
+  assert.throws(() => assertManzurDedicatedBindings(project, productionConfig,
     manzurConfig.replace('SITE_ORGANIZATION_ID = "manzur"', 'SITE_ORGANIZATION_ID = "hamarr"')),
     /organization binding/);
-  assert.throws(() => assertManzurSharedBindings({
+  assert.throws(() => assertManzurDedicatedBindings({
+    ...project, deployment_configs: { production: {
+      ...project.deployment_configs.production,
+      d1_databases: { DB: { id: '4ad2408a-54e1-45e3-a352-42be3e284299' } },
+    } },
+  }, productionConfig, manzurConfig), /cannot point to Hamarr D1/);
+  assert.throws(() => assertManzurDedicatedBindings({
     ...project, deployment_configs: { production: {
       ...project.deployment_configs.production,
       d1_databases: { DB: { id: 'different-d1' } },
     } },
   }, productionConfig, manzurConfig), /remote D1 binding mismatch/);
+  assert.throws(() => assertManzurDedicatedBindings({
+    ...project, deployment_configs: { production: {
+      ...project.deployment_configs.production,
+      r2_buckets: { AVATARS: { name: 'martial-arts-manager-bucket' } },
+    } },
+  }, productionConfig, manzurConfig), /cannot point to Hamarr R2/);
 });
 
 test('production preflight requires real remote project metadata and encrypted secrets', async () => {
@@ -189,6 +207,6 @@ test('production preflight requires real remote project metadata and encrypted s
   assert.deepEqual(result, remote);
   assert.doesNotThrow(() => assertRequiredSecrets(result));
   assert.throws(() => assertRequiredSecrets(project), /encrypted Pages secret/);
-  assert.throws(() => assertManzurSharedBindings({ ...project, production_branch: 'other' },
+  assert.throws(() => assertManzurDedicatedBindings({ ...project, production_branch: 'other' },
     productionConfig, manzurConfig), /production branch/);
 });
