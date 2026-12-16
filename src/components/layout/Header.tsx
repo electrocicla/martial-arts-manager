@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { navigationItems, quickActions } from '../../lib/mobileMenuConfig';
 import { useTheme } from '../../context/useTheme';
 import { BranchSelector } from '../branches/BranchSelector';
+import { ACADEMY_BRAND } from '../../branding/catalog';
 
 export default function Header() {
   const { user, logout } = useAuth();
@@ -70,7 +71,7 @@ export default function Header() {
           onClick={() => navigate('/dashboard')}
           className="min-w-0 flex-1 text-left transition-opacity hover:opacity-80"
         >
-          <h1 className="truncate text-lg font-bold text-white">{t('common.appName')}</h1>
+          <h1 className="truncate text-lg font-bold text-white">{ACADEMY_BRAND.name}</h1>
         </button>
 
         {/* Right: Theme toggle + User Avatar */}

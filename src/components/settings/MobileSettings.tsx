@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSettings from '../../hooks/useSettings';
 import { APP_PREFERENCE_KEYS, readBooleanPreference, writeBooleanPreference } from '../../lib/preferences';
+import { ACADEMY_BRAND } from '../../branding/catalog';
 import { Button } from '../ui/Button';
 import SettingsToggle from './SettingsToggle';
 
@@ -26,6 +27,7 @@ function parseMobileSettings(value: unknown): MobileSettingsValue {
 export default function MobileSettings() {
   const { t } = useTranslation();
   const { settings, saveSection } = useSettings();
+  const hasAndroidApk = Boolean(ACADEMY_BRAND.androidApkUrl);
   const [pullToRefresh, setPullToRefresh] = useState(() => readBooleanPreference(APP_PREFERENCE_KEYS.pullToRefresh, true));
   const [androidInstallPrompt, setAndroidInstallPrompt] = useState(() => readBooleanPreference(APP_PREFERENCE_KEYS.androidInstallPrompt, true));
 
@@ -52,7 +54,7 @@ export default function MobileSettings() {
   };
 
   const handleSave = async () => {
-    await saveSection('mobile', { pullToRefresh, androidInstallPrompt });
+    await saveSection('mobile', hasAndroidApk ? { pullToRefresh, androidInstallPrompt } : { pullToRefresh });
   };
 
   return (
@@ -78,13 +80,15 @@ export default function MobileSettings() {
           checked={pullToRefresh}
           onChange={handlePullToRefreshChange}
         />
-        <SettingsToggle
+        {hasAndroidApk ? (
+          <SettingsToggle
           id="settings-android-install-prompt"
           label={t('settingsHub.mobile.androidInstallPrompt', 'Show Android install reminders')}
           description={t('settingsHub.mobile.androidInstallPromptDescription', 'Offer the APK install prompt on supported Android devices when it adds value.')}
           checked={androidInstallPrompt}
           onChange={handleAndroidPromptChange}
-        />
+          />
+        ) : null}
       </div>
     </section>
   );

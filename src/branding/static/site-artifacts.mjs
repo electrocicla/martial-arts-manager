@@ -121,6 +121,6 @@ export function renderBrandArtifacts(organizationId, { builtIndexHtml, serviceWo
     offlineHtml: renderOffline(brand),
     removePaths: organizationId === 'manzur'
       ? ['hammar_logo.jpeg', 'downloads', '.well-known/assetlinks.json']
-      : [],
+      : ['manzur-mark.svg', 'manzur-share.svg'],
   });
 }

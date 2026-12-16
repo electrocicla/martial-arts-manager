@@ -82,6 +82,9 @@ export async function verifyBrandBuild(brand, directory, { production = false } 
     if (brand === 'manzur' && /(^|\/)(?:assetlinks\.json|hammar_logo\.[^/]+)$/i.test(filename)) {
       fail('Hamarr-only mobile association or logo in Manzur: ' + filename);
     }
+    if (brand === 'hamarr' && /(^|\/)(?:manzur-mark\.svg|manzur-share\.svg)$/i.test(filename)) {
+      fail('Manzur-only asset leaked into Hamarr: ' + filename);
+    }
   }
 
   for (const [name, contents] of Object.entries({ 'index.html': html, 'manifest.webmanifest': manifestText, 'sw.js': sw, 'offline.html': offline })) {

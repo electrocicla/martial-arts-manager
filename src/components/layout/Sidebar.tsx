@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { navigationItems } from '../../lib/mobileMenuConfig';
 import { usePendingApprovalsCount } from '../../hooks/usePendingApprovalsCount';
 import { Kbd } from '../ui/Kbd';
+import { ACADEMY_BRAND } from '../../branding/catalog';
 
 export default function Sidebar() {
   const location = useLocation();
@@ -41,7 +42,7 @@ export default function Sidebar() {
           </div>
           <div className="flex-1">
             <h1 className="text-lg font-black text-white tracking-tight leading-tight">
-              {t('common.appName')}
+              {ACADEMY_BRAND.name}
             </h1>
             <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
               Training Hub
@@ -139,7 +140,7 @@ export default function Sidebar() {
           </span>
         </button>
         <div className="text-xs text-gray-500 text-center">
-          {t('common.appName')} v1.0
+          {ACADEMY_BRAND.name} v1.0
         </div>
       </div>
     </aside>

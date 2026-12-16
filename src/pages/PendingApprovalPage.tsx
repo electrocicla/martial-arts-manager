@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Clock, Info, Mail, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { ACADEMY_BRAND } from '../branding/catalog';
 
 export default function PendingApprovalPage() {
   const navigate = useNavigate();
@@ -101,7 +102,7 @@ export default function PendingApprovalPage() {
 
         {/* Footer */}
         <p className="text-center text-gray-500 text-sm mt-6">
-          {t('pendingApproval.footer')} © {new Date().getFullYear()}
+          {ACADEMY_BRAND.fullName} © {new Date().getFullYear()}
         </p>
       </div>
     </div>

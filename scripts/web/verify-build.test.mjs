@@ -42,6 +42,16 @@ test('both isolated output brands verify independently', async () => {
   }
 });
 
+test('Hamarr rejects leaked Manzur SVG assets', async () => {
+  for (const filename of ['manzur-mark.svg', 'manzur-share.svg']) {
+    const dir = await fixture('hamarr');
+    try {
+      await writeFile(join(dir, filename), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+      await assert.rejects(() => verifyBrandBuild('hamarr', dir), /Manzur-only asset/i, filename);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }
+});
+
 test('Manzur rejects Hamarr PWA text, old assetlinks, APKs and inline mobile URLs', async () => {
   for (const [filename, body] of [
     ['index.html', '<title>HAMARR</title>'],

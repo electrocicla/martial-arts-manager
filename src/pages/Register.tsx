@@ -12,6 +12,8 @@ import { useAuth } from '../context/AuthContext';
 import { isTurnstileConfigured } from '../lib/turnstile';
 import { registerSchemaForOrganization, type RegisterFormData } from '../lib/validation';
 import { ORGANIZATION_ID } from '../lib/organization';
+import { ACADEMY_BRAND } from '../branding/catalog';
+import { getManzurCopy } from '../branding/manzurCopy';
 import { useTranslation } from 'react-i18next';
 
 const registrationSchema = registerSchemaForOrganization(ORGANIZATION_ID);
@@ -24,7 +26,9 @@ export default function Register() {
   const [turnstileError, setTurnstileError] = useState<string | null>(null);
   const { register: registerUser, isLoading, error, clearError } = useAuth();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isManzur = ACADEMY_BRAND.id === 'manzur';
+  const manzur = getManzurCopy(i18n.resolvedLanguage ?? i18n.language);
 
   // Only student role is allowed for public registration
   // Admin and instructor accounts must be created by administrators
@@ -62,17 +66,42 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-red-900/20 to-black px-4 py-6 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-sm sm:max-w-md lg:max-w-lg backdrop-blur-xl bg-black/60 border border-red-500/30 shadow-2xl">
-        <CardHeader className="text-center px-4 sm:px-6 py-6 sm:py-8">
-          <div className="mx-auto w-16 h-16 sm:w-20 sm:h-20 bg-gradient-to-r from-red-600 to-red-800 rounded-full flex items-center justify-center mb-4 sm:mb-6 shadow-lg">
-            <UserPlus className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
+    <div className={isManzur
+      ? "dark-page relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050505] px-4 py-8 text-[#fefefe] sm:px-6 lg:px-8"
+      : "min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-red-900/20 to-black px-4 py-6 sm:px-6 lg:px-8"}>
+      {isManzur && (
+        <>
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_10%,rgba(227,18,25,.14),transparent_50%)]" />
+          <div className="pointer-events-none absolute top-0 left-0 h-full w-full">
+            <div className="absolute top-1/4 left-1/4 h-64 w-64 rounded-full bg-[#e31219]/10 blur-3xl" />
+            <div className="absolute bottom-1/4 right-1/4 h-48 w-48 rounded-full bg-[#27272a]/15 blur-3xl" />
           </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black bg-gradient-to-r from-red-400 via-red-500 to-red-600 bg-clip-text text-transparent mb-2 sm:mb-3">
+        </>
+      )}
+      <Card className={isManzur
+        ? "relative z-10 w-full max-w-sm sm:max-w-md lg:max-w-lg rounded-3xl border border-[#e31219]/35 bg-[#18181b]/95 shadow-2xl backdrop-blur-xl"
+        : "w-full max-w-sm sm:max-w-md lg:max-w-lg backdrop-blur-xl bg-black/60 border border-red-500/30 shadow-2xl"}>
+        <CardHeader className="text-center px-4 sm:px-6 py-6 sm:py-8">
+          <div className={isManzur
+            ? "mx-auto mb-4 h-20 w-20 rounded-2xl border border-[#e31219]/35 bg-[#050505] p-1 sm:mb-6"
+            : "mx-auto w-16 h-16 sm:w-20 sm:h-20 bg-gradient-to-r from-red-600 to-red-800 rounded-full flex items-center justify-center mb-4 sm:mb-6 shadow-lg"}>
+            {isManzur ? (
+              <img
+                src={ACADEMY_BRAND.iconUrl}
+                alt={ACADEMY_BRAND.iconAlt}
+                className="h-full w-full rounded-xl object-contain"
+              />
+            ) : (
+              <UserPlus className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
+            )}
+          </div>
+          <h1 className={isManzur
+            ? "text-2xl sm:text-3xl font-black tracking-[.12em] text-[#fefefe] mb-2 sm:mb-3"
+            : "text-2xl sm:text-3xl lg:text-4xl font-black bg-gradient-to-r from-red-400 via-red-500 to-red-600 bg-clip-text text-transparent mb-2 sm:mb-3"}>
             {t('registerPage.title')}
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            {t('registerPage.subtitle')}
+            {isManzur ? `${ACADEMY_BRAND.name} · ${manzur.tagline}` : t('registerPage.subtitle')}
           </p>
         </CardHeader>
 
@@ -200,7 +229,9 @@ export default function Register() {
 
             <Button
               type="submit"
-              className="w-full"
+              className={isManzur
+                ? "w-full rounded-xl bg-[#c51626] font-bold text-[#fefefe] transition hover:bg-[#970d1a]"
+                : "w-full"}
               disabled={isLoading}
               isLoading={isLoading}
             >
@@ -213,7 +244,9 @@ export default function Register() {
               {t('registerPage.alreadyHaveAccount')}{' '}
               <Link
                 to="/login"
-                className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium"
+                className={isManzur
+                  ? "font-semibold text-[#eac889] underline underline-offset-4 hover:text-white"
+                  : "text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium"}
               >
                 {t('registerPage.signIn')}
               </Link>
