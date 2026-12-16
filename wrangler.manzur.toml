@@ -1,6 +1,6 @@
-# Dedicated Manzur Pages application. BOTH academies share the existing production
-# D1 and R2 resources; authorization is strictly partitioned by organization.
-# Do not create a second database or bucket. Never deploy without tenant-isolation QA.
+# Dedicated Manzur Bros Pages application with its own isolated Cloudflare D1 database
+# (manzurbros-db) and R2 bucket (manzurbros-avatars), completely isolated from HAMARR.
+# Never bind this project to HAMARR's D1 or R2 resources.
 name = "manzurbros"
 pages_build_output_dir = "./dist/manzur"
 compatibility_date = "2024-09-23"
@@ -8,12 +8,12 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "martial-arts-db"
-database_id = "4ad2408a-54e1-45e3-a352-42be3e284299"
+database_name = "manzurbros-db"
+database_id = "4163ca73-ff16-47fc-9ec2-f0aa6ab97cf1"
 
 [[r2_buckets]]
 binding = "AVATARS"
-bucket_name = "martial-arts-manager-bucket"
+bucket_name = "manzurbros-avatars"
 
 [vars]
 SITE_ORGANIZATION_ID = "manzur"
